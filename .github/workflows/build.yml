@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack ZIP & Fix mods.toml placeholders
+      - name: Unpack ZIP & Patch mods.toml + CreativeTab
         run: |
           unzip -o "*.zip"
           MOD_DIR=$(dirname $(find . -name "build.gradle" | head -n 1))
@@ -17,6 +17,8 @@ jobs:
           from pathlib import Path
 
           mod_dir = Path("$MOD_DIR")
+
+          # 1. Fix mods.toml placeholders
           props = {}
           prop_file = mod_dir / "gradle.properties"
           if prop_file.exists():
@@ -40,7 +42,13 @@ jobs:
           for k, v in props.items():
               text = text.replace("\${" + k + "}", v)
           toml.write_text(text, encoding="utf-8")
-          print("Updated neoforge.mods.toml:\n", text)
+
+          # 2. Fix CreativeModeTab stack count > 1 crash
+          for tab_file in mod_dir.rglob("ModCreativeTabs.java"):
+              code = tab_file.read_text(encoding="utf-8")
+              code = re.sub(r"new ItemStack\(([^,]+),\s*\d+\)", r"new ItemStack(\1, 1)", code)
+              tab_file.write_text(code, encoding="utf-8")
+              print("Patched:", tab_file)
           EOF
 
       - name: Set up JDK 21
@@ -61,5 +69,5 @@ jobs:
       - name: Upload Compiled JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Solaris-Mod-1.21.1-Fixed
+          name: Solaris-Mod-1.21.1-Fixed2
           path: ${{ env.MOD_DIR }}/build/libs/*.jar
