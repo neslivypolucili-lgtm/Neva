@@ -7,11 +7,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack ZIP
+      - name: Unpack ZIP & Fix mods.toml placeholders
         run: |
           unzip -o "*.zip"
           MOD_DIR=$(dirname $(find . -name "build.gradle" | head -n 1))
           echo "MOD_DIR=$MOD_DIR" >> $GITHUB_ENV
+          python3 - << EOF
+          import re
+          from pathlib import Path
+
+          mod_dir = Path("$MOD_DIR")
+          props = {}
+          prop_file = mod_dir / "gradle.properties"
+          if prop_file.exists():
+              for line in prop_file.read_text(encoding="utf-8").splitlines():
+                  if "=" in line and not line.strip().startswith("#"):
+                      k, v = line.split("=", 1)
+                      props[k.strip()] = v.strip()
+
+          props.setdefault("mod_id", "solaris")
+          props.setdefault("mod_name", "Solaris")
+          props.setdefault("mod_version", "1.0.0")
+          props.setdefault("mod_license", "MIT")
+          props.setdefault("mod_authors", "Developer")
+          props.setdefault("mod_description", "Space exploration mod")
+          props.setdefault("minecraft_version_range", "[1.21.1,1.21.2)")
+          props.setdefault("neo_version_range", "[21.1,)")
+          props.setdefault("loader_version_range", "[4,)")
+
+          toml = mod_dir / "src/main/resources/META-INF/neoforge.mods.toml"
+          text = toml.read_text(encoding="utf-8")
+          for k, v in props.items():
+              text = text.replace("\${" + k + "}", v)
+          toml.write_text(text, encoding="utf-8")
+          print("Updated neoforge.mods.toml:\n", text)
+          EOF
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -31,5 +61,5 @@ jobs:
       - name: Upload Compiled JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Solaris-Mod-1.21.1
+          name: Solaris-Mod-1.21.1-Fixed
           path: ${{ env.MOD_DIR }}/build/libs/*.jar
